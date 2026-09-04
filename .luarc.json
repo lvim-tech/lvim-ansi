@@ -1,0 +1,13 @@
+{
+    "runtime.version": "LuaJIT",
+    "diagnostics.globals": [
+        "vim",
+        "describe",
+        "it",
+        "eq",
+        "truthy",
+        "fixture",
+        "FIXTURES"
+    ],
+    "workspace.checkThirdParty": false
+}

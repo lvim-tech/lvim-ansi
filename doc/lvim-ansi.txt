@@ -1,0 +1,210 @@
+*lvim-ansi.txt*    Terminal colours in a buffer, without the escapes in the text
+
+==============================================================================
+CONTENTS                                                        *lvim-ansi*
+
+  1. Introduction ........................... |lvim-ansi-intro|
+  2. Setup .................................. |lvim-ansi-setup|
+  3. Usage .................................. |lvim-ansi-usage|
+  4. API .................................... |lvim-ansi-api|
+  5. Command ................................ |lvim-ansi-command|
+  6. The .spans format ...................... |lvim-ansi-spans|
+  7. Colours ................................ |lvim-ansi-colours|
+  8. Highlights ............................. |lvim-ansi-highlights|
+  9. Health ................................. |lvim-ansi-health|
+ 10. Scope .................................. |lvim-ansi-scope|
+
+==============================================================================
+1. INTRODUCTION                                           *lvim-ansi-intro*
+
+A scrollback that a terminal drew in colour arrives in an editor as one of two
+bad things: flat grey text, or `[36m` noise all the way through it. lvim-ansi
+makes it look like the pane it came from — foreground and background, bold,
+italic, underline, reverse — while the BUFFER STAYS PLAIN. Search matches what
+you see, |yank| puts text in the register and not escape codes, and the columns
+line up, because the colour lives in |extmarks| beside the text, not in it.
+
+Two ways in, one core:
+
+  attach(buf, path)   Ranges somebody already computed — the .spans sidecar
+                      lvim-zcopy writes next to the plain copy it hands to
+                      nvim. Nothing is parsed here.
+  colorize(buf)       A buffer that still has the escapes in it. The SGR
+                      parser reads them, takes them out of the text, and
+                      produces the same ranges.
+
+Requires Neovim >= 0.10 and 'termguicolors'. lvim-utils is optional (config
+merge only). setup() is optional too: attach() and colorize() work without it,
+which is what lets lvim-zcopy hand nvim a one-line `-c` and get colours.
+
+==============================================================================
+2. SETUP                                                  *lvim-ansi-setup*
+
+Full default configuration: >lua
+
+  require("lvim-ansi").setup({
+      -- above this many ranges, paint through a decoration provider (visible
+      -- lines only) instead of placing real extmarks
+      eager_limit = 20000,
+      -- highlight groups are a finite global resource (~19,600 in nvim);
+      -- past this many distinct appearances, further colours are approximated
+      -- onto the 256-colour palette rather than refused
+      max_groups = 8192,
+      priority = 100,      -- above syntax, below cursor/selection overlays
+      notify = true,       -- report an unreadable or malformed sidecar
+      buffer = {
+          manage = true,   -- attach() makes it a dump: nofile, noswap,
+                           -- nomodifiable ('filetype' is left alone)
+          bufhidden = "wipe",
+      },
+      strip = {
+          trim_trailing_blank = false, -- colorize() does not delete lines
+      },
+      auto = {
+          enabled = false,             -- nothing attaches itself
+          patterns = { "*.ansi" },
+      },
+  })
+<
+==============================================================================
+3. USAGE                                                  *lvim-ansi-usage*
+
+From lvim-zcopy, nothing to do: its `o` key writes the plain text and the
+sidecar and opens nvim with >
+
+  nvim /tmp/lvim-zcopy-plain-<pid>.txt \
+    -c "lua local ok, m = pcall(require, 'lvim-ansi')
+        if ok then m.attach(0, '/tmp/lvim-zcopy-plain-<pid>.spans') end"
+<
+The pcall is the point: without this plugin installed, `o` still opens the
+dump, just without the colours.
+
+For any buffer that still holds raw escapes: >vim
+
+  :LvimAnsi colorize
+<
+The escapes come out of the text and the colours go on. That is a real,
+undoable edit — `u` puts the escapes back.
+
+==============================================================================
+4. API                                                      *lvim-ansi-api*
+
+>lua
+  local ansi = require("lvim-ansi")
+
+  ansi.setup(opts)            -- merge opts into the live config (idempotent)
+  ansi.attach(bufnr, path)    -- read a .spans sidecar and paint the buffer
+  ansi.colorize(bufnr, opts)  -- parse this buffer's escapes, strip, paint
+  ansi.detach(bufnr)          -- remove every range (the text is untouched)
+  ansi.attached()             -- what is painted where
+<
+`bufnr` is 0 or nil for the current buffer. attach() and colorize() return
+true when the buffer was painted. colorize() takes
+`{ trim_trailing_blank = boolean, manage = boolean }`, both defaulting to the
+config.
+
+==============================================================================
+5. COMMAND                                              *lvim-ansi-command*
+
+>
+  :LvimAnsi                  " status: what is painted here, groups, tgc
+  :LvimAnsi colorize         " parse this buffer's own escapes
+  :LvimAnsi attach {file}    " paint from a .spans sidecar
+  :LvimAnsi detach           " remove the ranges
+<
+==============================================================================
+6. THE .spans FORMAT                                      *lvim-ansi-spans*
+
+The seam between this plugin and whatever computed the ranges. Text, one range
+per line, TAB-separated fields, LF line endings: >
+
+  line<TAB>byte_start<TAB>byte_end<TAB>fg<TAB>bg<TAB>flags
+<
+  line                    line number, 0-based — what nvim_buf_set_extmark()
+                          wants
+  byte_start, byte_end    BYTE offsets into the UTF-8 line, 0-based, end
+                          exclusive
+  fg, bg                  "-" = default, "iN" = palette index 0-255,
+                          "#rrggbb" = truecolour
+  flags                   a subset of "biur" in that order (bold, italic,
+                          underline, reverse), or "-"
+
+Rules: a range that is entirely default ("- - -") is NOT written; ranges never
+overlap and are sorted by (line, byte_start); neighbouring characters with an
+identical appearance are merged into one range. >
+
+  0	0	7	#cb4f4f	i236	b
+  0	7	40	i4	-	-
+  2	0	64	-	i236	-
+<
+BYTES, NOT CHARACTERS. nvim_buf_set_extmark() counts bytes. Cyrillic and Nerd
+Font glyphs are 2-4 bytes each, so a character-counted offset both slides every
+colour after the first such glyph and eventually lands INSIDE a character,
+which nvim rejects outright. Offsets are also measured on the CLEANED text —
+removing the escapes moves everything after them.
+
+==============================================================================
+7. COLOURS                                              *lvim-ansi-colours*
+
+Indices 0-15 are not a fixed table. They come from `vim.g.terminal_color_0` ..
+`terminal_color_15` — the colorscheme's own terminal palette — and xterm's
+defaults are only the fallback for a theme that names none. They are re-derived
+on every |ColorScheme| and on `User LvimColorscheme` (lvim-colorscheme's
+variant / live-preview path), under the same group names, so nothing has to be
+repainted.
+
+Indices 16-231 are the 6x6x6 cube: n = i - 16, channels n/36, (n%36)/6, n%6,
+each through {0, 95, 135, 175, 215, 255}. Indices 232-255 are the grey ramp,
+8 + (i - 232) * 10 on all three channels.
+
+`reverse` swaps foreground and background. The missing half comes from |hl-Normal|,
+read rather than guessed; a transparent theme gets half a swap, which is the
+honest answer for a surface with no colour of its own.
+
+'termguicolors' is required for "#rrggbb". Without it nvim approximates every
+truecolour onto the 16-colour palette, so a dump comes out in the WRONG colours
+rather than in none — |lvim-ansi-health| says so plainly.
+
+==============================================================================
+8. HIGHLIGHTS                                        *lvim-ansi-highlights*
+
+Group names are derived from the appearance itself, so the same look asked for
+ten thousand times is defined once: >
+
+  LvimAnsi_f_<fg>_b_<bg>_<flags>
+<
+A default colour is "d", a palette index stays "i203", a truecolour drops its
+"#", and no attributes is "n" — for example `LvimAnsi_f_cb4f4f_b_2b2b2b_bu`.
+
+Past `max_groups` distinct appearances, further colours are quantised onto the
+256-colour palette and lose their background. That bounds the group count: nvim
+runs out of highlight groups at about 19,600, shared with the colorscheme's and
+every syntax group in the session, and asking for one past that is a hard
+error. Colours go slightly wrong there; without it they would stop entirely.
+
+==============================================================================
+9. HEALTH                                                *lvim-ansi-health*
+
+>vim
+  :checkhealth lvim-ansi
+<
+Reports 'termguicolors' (the one that silently makes every colour wrong), how
+many of the 16 terminal colours the colorscheme names, whether |hl-Normal| has a
+background for reverse to swap in, what is painted in which mode, and validates
+the live config.
+
+==============================================================================
+10. SCOPE                                                 *lvim-ansi-scope*
+
+lvim-ansi paints ranges. It does not emulate a terminal: cursor positioning,
+scroll regions and the rest of the escape vocabulary are skipped, not replayed,
+so a dump of a full-screen TUI is read as the text stream it is rather than as
+a grid.
+
+The parser is a faithful port of the one in lvim-zcopy (Rust) — same coverage,
+same edge cases — and the test suite holds both sides to the same fixture, so
+the two doors into the plugin cannot drift apart. Run them with: >
+
+  make test
+<
+vim:tw=78:ts=8:ft=help:norl:
