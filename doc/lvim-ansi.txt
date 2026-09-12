@@ -33,7 +33,7 @@ Two ways in, one core:
                       parser reads them, takes them out of the text, and
                       produces the same ranges.
 
-Requires Neovim >= 0.10 and 'termguicolors'. lvim-utils is optional (config
+Requires Neovim >= 0.12 and 'termguicolors'. lvim-utils is optional (config
 merge only). setup() is optional too: attach() and colorize() work without it,
 which is what lets lvim-zcopy hand nvim a one-line `-c` and get colours.
 

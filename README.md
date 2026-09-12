@@ -26,7 +26,7 @@ that switches to a decoration provider when a dump is too big to mark all at onc
 
 ## Installation
 
-Requires Neovim >= 0.10 and `'termguicolors'` (without it every `#rrggbb` is
+Requires Neovim >= 0.12 and `'termguicolors'` (without it every `#rrggbb` is
 approximated to the 16-colour palette — `:checkhealth lvim-ansi` says so). `lvim-utils`
 is optional; it is only used to merge your config.
 
