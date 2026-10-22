@@ -5,6 +5,25 @@
 --
 -- or, from the plugin root, `make test`.
 
+-- A spec may open a store, write a cache or persist state. None of that may reach the real
+-- editor's data, so `make test` redirects the XDG homes into a throwaway directory and this is
+-- the guard that the redirection actually happened: refuse to run rather than write into
+-- ~/.local/share/nvim. (This suite once wrote into the real store twice; a guard is cheaper than
+-- remembering.)
+local sandbox = vim.env.LVIM_TEST_HOME
+local data_dir = vim.fn.stdpath("data")
+if not sandbox or sandbox == "" or not vim.startswith(vim.fs.normalize(data_dir), vim.fs.normalize(sandbox)) then
+    io.write(
+        "refusing to run: the data directory is not a sandbox\n",
+        "  stdpath('data') = ",
+        data_dir,
+        "\n  LVIM_TEST_HOME  = ",
+        tostring(sandbox),
+        "\nRun the suite through `make test`, which redirects the XDG homes.\n"
+    )
+    os.exit(2)
+end
+
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 vim.opt.runtimepath:prepend(root)
 package.path = table.concat({
@@ -13,7 +32,7 @@ package.path = table.concat({
     package.path,
 }, ";")
 
-local passed, failed = 0, 0
+local passed, failed, skipped = 0, 0, 0
 local current = "?"
 
 ---@type string  absolute path to tests/fixtures
@@ -38,6 +57,15 @@ function _G.it(name, fn)
         failed = failed + 1
         io.write("  FAIL ", current, " / ", name, "\n       ", (tostring(err):gsub("\n", "\n       ")), "\n")
     end
+end
+
+--- Say that a test could not be run here, and why. Counted apart from a pass: "the dependency
+--- is missing" must never read as "the code works".
+---@param name string
+---@param why string
+function _G.skip(name, why)
+    skipped = skipped + 1
+    io.write("  skip ", name, " — ", why, "\n")
 end
 
 --- Assert deep equality, showing both sides when they differ.
@@ -76,9 +104,10 @@ function _G.fixture(name)
     return data
 end
 
-for _, spec in ipairs({ "sgr_spec.lua", "spans_spec.lua", "render_spec.lua" }) do
+for _, spec in ipairs({ "baseline_spec.lua",
+    "sgr_spec.lua", "spans_spec.lua", "render_spec.lua" }) do
     dofile(root .. "/tests/" .. spec)
 end
 
-io.write(("\n%d passed, %d failed\n"):format(passed, failed))
+io.write(("\n%d passed, %d failed, %d skipped\n"):format(passed, failed, skipped))
 os.exit(failed > 0 and 1 or 0)
