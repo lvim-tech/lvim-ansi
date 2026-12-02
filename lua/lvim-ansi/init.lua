@@ -29,7 +29,7 @@ local highlights = require("lvim-ansi.highlights")
 local render = require("lvim-ansi.render")
 local spans = require("lvim-ansi.spans")
 
-local ok_utils, utils = pcall(require, "lvim-utils.utils")
+local utils = require("lvim-utils.utils")
 
 local M = {}
 
@@ -280,15 +280,7 @@ end
 ---@param opts? LvimAnsiConfig
 ---@return nil
 function M.setup(opts)
-    if ok_utils and utils.merge then
-        utils.merge(config, opts or {})
-    elseif opts then
-        -- degraded merge without lvim-utils (nested tables force-extended in place)
-        local merged = vim.tbl_deep_extend("force", config, opts)
-        for k, v in pairs(merged) do
-            config[k] = v
-        end
-    end
+    utils.merge(config, opts or {})
     highlights.setup()
     register_auto()
     if registered then

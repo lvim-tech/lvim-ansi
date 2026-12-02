@@ -25,6 +25,9 @@ if not sandbox or sandbox == "" or not vim.startswith(vim.fs.normalize(data_dir)
 end
 
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
+-- lvim-utils is a hard dependency: its sibling checkout ($LVIM_PLUGINS_DIR overrides the parent directory)
+local plugins = vim.env.LVIM_PLUGINS_DIR or vim.fs.dirname(root)
+vim.opt.runtimepath:append(plugins .. "/lvim-utils")
 vim.opt.runtimepath:prepend(root)
 package.path = table.concat({
     root .. "/lua/?.lua",
