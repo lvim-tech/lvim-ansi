@@ -153,6 +153,12 @@ function M.check()
         health.error("Neovim >= 0.12 is required (the lvim-tech set targets 0.12)")
     end
 
+    if pcall(require, "lvim-utils.utils") then
+        health.ok("lvim-utils found (config merge)")
+    else
+        health.error("lvim-utils not found — lvim-ansi requires it")
+    end
+
     check_colours(health)
 
     if vim.fn.executable("lvim-zcopy") == 1 then
@@ -161,7 +167,10 @@ function M.check()
         health.info("lvim-zcopy not on $PATH — :LvimAnsi colorize still reads raw escapes from any buffer")
     end
 
-    check_buffers(health)
+    -- The live report loads the plugin itself, which cannot load without lvim-utils (reported above).
+    if pcall(require, "lvim-utils.utils") then
+        check_buffers(health)
+    end
     check_config(health)
 end
 

@@ -27,8 +27,8 @@ that switches to a decoration provider when a dump is too big to mark all at onc
 ## Installation
 
 Requires Neovim >= 0.12 and `'termguicolors'` (without it every `#rrggbb` is
-approximated to the 16-colour palette — `:checkhealth lvim-ansi` says so). `lvim-utils`
-is optional; it is only used to merge your config.
+approximated to the 16-colour palette — `:checkhealth lvim-ansi` says so) and
+[`lvim-utils`](https://github.com/lvim-tech/lvim-utils) (the config merge).
 
 ### lvim-installer (recommended)
 
@@ -40,10 +40,13 @@ is optional; it is only used to merge your config.
 
 ```lua
 vim.pack.add({
+    { src = "https://github.com/lvim-tech/lvim-utils" },
     { src = "https://github.com/lvim-tech/lvim-ansi" },
 })
 require("lvim-ansi").setup({})
 ```
+
+lvim-pack installs the required plugins by itself (from `lua/lvim-ansi/pack.lua`); with any other manager list them as above.
 
 `setup()` is optional. `attach()` and `colorize()` both work without it — which is what
 lets `lvim-zcopy` hand nvim a one-line `-c` and get colours.
