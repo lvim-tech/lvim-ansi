@@ -147,10 +147,10 @@ function M.check()
     local health = vim.health
     health.start("lvim-ansi")
 
-    if vim.fn.has("nvim-0.12") == 1 then
-        health.ok("Neovim >= 0.12")
+    if vim.fn.has("nvim-0.13") == 1 then
+        health.ok("Neovim >= 0.13")
     else
-        health.error("Neovim >= 0.12 is required (the lvim-tech set targets 0.12)")
+        health.error("Neovim >= 0.13 is required (the lvim-tech set targets 0.13)")
     end
 
     if pcall(require, "lvim-utils.utils") then
